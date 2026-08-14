@@ -1,32 +1,38 @@
 # FER Native
 
-Windows-native real-time facial emotion inference with OpenCV and ONNX Runtime CUDA. Camera frames stay in the desktop process: there is no browser, web server, upload, or network stream.
+FER Native is a Windows application that shows real-time emotion estimates for faces in the webcam image. All processing occurs on the local computer. The application does not use a browser, a web server, or a network connection.
 
-## Status
+The application reads frames from the webcam with OpenCV. It finds faces with the OpenCV frontal-face cascade. It classifies each face with an ONNX model on the NVIDIA GPU through ONNX Runtime CUDA. It draws a box and an emotion label on each face.
 
-The runtime source is an independent implementation built from the behavioral contract in `openspec/changes/rebuild-native-fer/` and released under the MIT License.
+## Requirements
 
-Model binaries are intentionally ignored. Do not publish a model until its owner, training data, label order, preprocessing, checksum, and redistribution permission are documented.
+- Windows 10 or Windows 11
+- Python 3.11 or 3.12
+- An NVIDIA GPU with a driver, CUDA, and cuDNN that ONNX Runtime GPU supports
+- A webcam
+- An ONNX emotion model (see "Model contract")
+
+The repository does not include a model. The `.gitignore` file excludes model binaries by design.
 
 ## Install
 
-Requirements:
+1. Open PowerShell in the repository folder.
+2. Create a virtual environment:
 
-- Windows 10 or 11
-- Python 3.11
-- NVIDIA GPU, driver, CUDA, and cuDNN compatible with ONNX Runtime GPU
-- Webcam
-- Compatible ONNX model with NHWC input and normalized class-probability output
+   ```powershell
+   py -3.11 -m venv .venv
+   ```
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e .
-```
+3. Install the application:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m pip install --upgrade pip
+   .\.venv\Scripts\python.exe -m pip install -e .
+   ```
 
 ## Run
 
-The ordered labels must exactly match the model's training/export order.
+Give the model path and the labels, in order:
 
 ```powershell
 .\.venv\Scripts\python.exe -m fer_native `
@@ -34,28 +40,58 @@ The ordered labels must exactly match the model's training/export order.
   --labels Angry,Disgust,Fear,Happy,Neutral,Sad,Surprise
 ```
 
-Press `Q` or `Esc` to close the native window. Useful options:
+CAUTION: The label order must be the same as the label order used to train and export the model. If the order is different, the application shows incorrect emotions and gives no error.
 
-```text
---camera 0 --width 640 --height 480 --fps 30 --detect-every 2
-```
+To stop the application, press `Q` or `Esc`.
 
-Startup fails if CUDA is unavailable or the model/label contract is invalid. CPU fallback is deliberately disabled.
+Optional settings:
 
-## Validation
+| Option | Default | Function |
+|---|---|---|
+| `--camera` | `0` | Index of the webcam |
+| `--width` | `640` | Frame width in pixels |
+| `--height` | `480` | Frame height in pixels |
+| `--fps` | `30` | Requested frame rate |
+| `--detect-every` | `2` | Number of frames between face detections |
 
-The local model is ignored by Git but the harness uses it when present:
+## Startup checks
+
+When one of these conditions is true, the application stops at startup:
+
+- The ONNX Runtime `CUDAExecutionProvider` is not available. CPU fallback is disabled by design.
+- The model file does not exist.
+- The model does not obey the model contract.
+- The application cannot open the webcam.
+
+## Model contract
+
+The application accepts a model with these properties:
+
+- One input with a static NHWC shape. The channel count is 1 (grayscale) or 3 (RGB).
+- One output. The last dimension is the class count.
+- A class count that is equal to the label count.
+
+The application resizes each face to the model input size. It divides the pixel values by 255. It applies no other preprocessing. Make sure that the model expects this preprocessing.
+
+## Tests
+
+When the `FER_MODEL` environment variable points to a local model, the tests use that model:
 
 ```powershell
 $env:FER_MODEL = '.\saved_model\best_emotion_model.onnx'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+To validate the behavior specification in `openspec/changes/rebuild-native-fer/`:
+
+```powershell
 openspec validate rebuild-native-fer --strict
 ```
 
-Synthetic inference does not prove camera behavior. A release candidate also requires a native camera run on the target Windows/NVIDIA machine.
+Synthetic tests do not prove webcam behavior. Before a release, also do a live webcam run on the target Windows computer with an NVIDIA GPU.
 
-## Distribution
+## License and limits
 
-Source code is provided under the MIT License. Models and datasets are not included. Their owners, training data, preprocessing, label order, checksums, and redistribution terms must be documented separately before distribution. Runtime dependencies retain the licenses listed in `THIRD_PARTY_NOTICES.md`.
+The source code is released under the MIT License. Third-party license notices are in `THIRD_PARTY_NOTICES.md`. Models and datasets are not included. Before you distribute a model, document its owner, training data, preprocessing, label order, checksum, and redistribution permission.
 
-Emotion estimates are probabilistic. Do not use them for identity, medical, employment, safety, or other high-impact decisions.
+The emotion estimates are probabilistic. Do not use them for identity, medical, employment, safety, or other high-impact decisions.
