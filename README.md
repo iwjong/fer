@@ -1,4 +1,4 @@
-# iwjong FER Native
+# FER Native
 
 Windows-native real-time facial emotion inference with OpenCV and ONNX Runtime CUDA. Camera frames stay in the desktop process: there is no browser, web server, upload, or network stream.
 
