@@ -1,0 +1,5 @@
+schema: spec-driven
+context: |
+  Windows-native facial emotion recognition.
+  Browser UI and server-side video processing are out of scope.
+  Public releases must exclude assets with unverified redistribution rights.

@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-08-13
+goal: Replace the imported implementation with an independently structured native CUDA FER application.
+affected_areas:
+  - runtime
+  - packaging
+  - tests
+  - release-provenance

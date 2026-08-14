@@ -1,0 +1,9 @@
+.venv/
+*.egg-info/
+*.keras
+*.onnx
+**/.ipynb_checkpoints/
+.serena/
+.vscode/
+__pycache__/
+saved_model/
