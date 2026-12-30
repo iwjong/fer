@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "sh .githooks/commit-msg --cursor",
+        "matcher": "\\bgit\\b[^\\n]*\\b(commit|merge|cherry-pick)\\b"
+      }
+    ]
+  }
+}

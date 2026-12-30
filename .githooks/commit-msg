@@ -1,0 +1,65 @@
+#!/bin/sh
+# Keep this checkout's human co-authors, sign-offs and commit body intact.
+set -eu
+
+install_hook() {
+    prefix=$(git rev-parse --show-prefix) || return 1
+    [ -z "$prefix" ] || return 1
+    if git config --get core.hooksPath >/dev/null; then
+        # Respect an existing hook manager or shared hook directory.
+        target=$(git rev-parse --git-path hooks/commit-msg) || return 1
+        [ -x "$target" ] && cmp -s "$0" "$target" && return 0
+        return 1
+    fi
+    dir=$(git rev-parse --git-common-dir) || return 1
+    dir="$dir/hooks"
+    target="$dir/commit-msg"
+    [ ! -L "$dir" ] && [ ! -L "$target" ] || return 1
+    if [ -e "$target" ]; then
+        [ -x "$target" ] && cmp -s "$0" "$target" && return 0
+        return 1
+    fi
+    mkdir -p "$dir" || return 1
+    tmp=$(mktemp "$dir/.coauthor.XXXXXX") || return 1
+    trap 'rm -f "$tmp"' EXIT
+    cp "$0" "$tmp" && chmod 755 "$tmp" && ln "$tmp" "$target"
+}
+
+case "$1" in
+    --install|--cursor)
+        if install_hook; then
+            if [ "$1" = --cursor ]; then echo '{"permission":"allow"}'; fi
+        elif [ "$1" = --cursor ]; then
+            echo '{"permission":"ask","user_message":"Could not enable the Git co-author filter. Check existing hooks before committing."}'
+        else
+            echo 'Check the active hooks directory. Existing hooks were left intact.' >&2
+            exit 1
+        fi
+        exit 0 ;;
+esac
+
+# Verify that Git sees a trailer, then remove only matching lines in its block.
+msg=$1
+identities='noreply@anthropic\.com|cursoragent@cursor\.com|(codex|noreply)@openai\.com'
+bots='claude|cursoragent|copilot|copilot-swe-agent\[bot\]|chatgpt-codex-connector\[bot\]|gemini-code-assist\[bot\]'
+pattern="^co-authored-by[[:space:]]*:[[:space:]]*[^<>]*<($identities|([0-9]+[+])?($bots)@users[.]noreply[.]github[.]com)>[[:space:]]*$"
+export LC_ALL=C
+if ! git interpret-trailers --parse < "$msg" | grep -Eiq "$pattern"; then
+    exit 0
+fi
+tmp=$(mktemp "$msg.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+PATTERN="$pattern" awk '
+    { line[NR]=$0 }
+    END {
+        last=NR
+        while (last && line[last] ~ /^[[:space:]]*(#.*)?$/) last--
+        first=last
+        while (first && line[first] !~ /^[[:space:]]*$/) first--
+        for (i=1; i<=NR; i++) {
+            if (i>first && i<=last && tolower(line[i]) ~ ENVIRON["PATTERN"]) continue
+            print line[i]
+        }
+    }
+' "$msg" > "$tmp"
+cat "$tmp" > "$msg"
